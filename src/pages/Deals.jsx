@@ -4,6 +4,7 @@ import { exportCsv } from '../exportCsv.js'
 import { getDeals, getCustomers, getReps, getProducts, saveDeal, moveDeal, deleteDeal, STAGES } from '../db/queries.js'
 import { rupiahShort, dateId } from '../format.js'
 import { Modal, Field, Avatar, STAGE_COLOR } from '../components/ui.jsx'
+import SearchSelect from '../components/SearchSelect.jsx'
 
 export default function Deals({ version, onChange, toast }) {
   const { deals, customers, reps, products } = useMemo(() => ({
@@ -15,6 +16,13 @@ export default function Deals({ version, onChange, toast }) {
   const [removing, setRemoving] = useState(null)
   const [dragId, setDragId] = useState(null)
   const [overStage, setOverStage] = useState(null)
+
+  const customerOpts = customers.map((c) => ({ value: c.id, label: c.name, hint: `${c.segment} · ${c.city}` }))
+  const repOpts = reps.map((r) => ({ value: r.id, label: r.name, hint: r.region }))
+  const productOpts = products.map((p) => ({ value: p.id, label: p.name, hint: p.category }))
+  const stageOpts = STAGES.map((s) => ({ value: s, label: s }))
+  const pickNum = (k) => (v) => setNum(k)({ target: { value: v } })
+  const pick = (k) => (v) => setForm({ ...form, [k]: v })
 
   const visible = deals.filter((d) =>
     (!repFilter || String(d.rep_id) === repFilter) && `${d.title} ${d.customer}`.toLowerCase().includes(q.toLowerCase()))
@@ -60,9 +68,8 @@ export default function Deals({ version, onChange, toast }) {
           <Search size={17} />
           <input className="input" placeholder="Cari deal atau pelanggan" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Cari deal" />
         </div>
-        <select className="select" value={repFilter} onChange={(e) => setRepFilter(e.target.value)} aria-label="Filter sales">
-          <option value="">Semua sales</option>{reps.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-        </select>
+        <SearchSelect className="auto" ariaLabel="Filter sales" value={repFilter} onChange={(v) => setRepFilter(String(v))}
+          options={[{ value: '', label: 'Semua sales' }, ...repOpts]} />
         <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => exportCsv('deal.csv', visible, [
           { key: 'title', label: 'Deal' }, { key: 'customer', label: 'Pelanggan' }, { key: 'rep', label: 'Sales' }, { key: 'product', label: 'Produk' },
           { key: 'quantity', label: 'Jumlah' }, { key: 'value', label: 'Nilai (Rp)' }, { key: 'stage', label: 'Tahap' },
@@ -110,12 +117,12 @@ export default function Deals({ version, onChange, toast }) {
           footer={<><button type="button" className="btn" onClick={() => setForm(null)}>Batal</button><button form="deal-form" className="btn primary">Simpan</button></>}>
           <form id="deal-form" className="modal-body" onSubmit={submit}>
             <Field label="Judul deal (opsional)" full><input className="input" value={form.title} onChange={set('title')} placeholder="Dibuat otomatis jika kosong" /></Field>
-            <Field label="Pelanggan"><select className="select" value={form.customer_id} onChange={set('customer_id')}>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-            <Field label="Sales"><select className="select" value={form.rep_id} onChange={set('rep_id')}>{reps.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
-            <Field label="Produk"><select className="select" value={form.product_id} onChange={setNum('product_id')}>{products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+            <Field label="Pelanggan"><SearchSelect ariaLabel="Pelanggan" value={form.customer_id} onChange={pick('customer_id')} options={customerOpts} placeholder="Pilih pelanggan" /></Field>
+            <Field label="Sales"><SearchSelect ariaLabel="Sales" value={form.rep_id} onChange={pick('rep_id')} options={repOpts} placeholder="Pilih sales" /></Field>
+            <Field label="Produk"><SearchSelect ariaLabel="Produk" value={form.product_id} onChange={pickNum('product_id')} options={productOpts} placeholder="Pilih produk" /></Field>
             <Field label="Jumlah"><input className="input" type="number" min="1" required value={form.quantity} onChange={setNum('quantity')} /></Field>
             <Field label="Nilai deal (Rp)"><input className="input" type="number" min="0" required value={form.value} onChange={setNum('value')} /></Field>
-            <Field label="Tahap"><select className="select" value={form.stage} onChange={set('stage')}>{STAGES.map((s) => <option key={s}>{s}</option>)}</select></Field>
+            <Field label="Tahap"><SearchSelect ariaLabel="Tahap" value={form.stage} onChange={pick('stage')} options={stageOpts} /></Field>
             <Field label="Target closing" full><input className="input" type="date" value={form.expected_close} onChange={set('expected_close')} /></Field>
           </form>
         </Modal>

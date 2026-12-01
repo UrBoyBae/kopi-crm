@@ -232,3 +232,33 @@ td.num, th.num { text-align: right; }
 .segmented button { border: 0; background: transparent; padding: 7px 14px; border-radius: 9px; font-weight: 600; color: var(--ink-2); }
 .segmented button:hover { background: var(--bg); }
 .segmented button.active { background: var(--brand); color: #fff; }
+
+/* ---------- Searchable select ---------- */
+.select-btn {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.select-btn:hover { border-color: #c9d6d3; }
+.select-btn[aria-expanded="true"] { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.select-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-btn .ph { color: var(--muted); }
+.select-btn svg { flex-shrink: 0; color: var(--muted); }
+.select-btn.auto { width: auto; min-width: 190px; }
+.select-menu {
+  position: fixed; z-index: 80; background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 20px 50px -12px rgba(18, 48, 47, 0.3); overflow: hidden; display: flex; flex-direction: column;
+}
+.select-search { position: relative; padding: 8px; border-bottom: 1px solid var(--line); }
+.select-search svg { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+.select-search input { width: 100%; padding: 8px 10px 8px 32px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
+.select-search input:focus { outline: none; border-color: var(--brand); background: var(--surface); }
+.select-menu ul { list-style: none; margin: 0; padding: 6px; overflow-y: auto; }
+.select-menu li { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 9px; cursor: pointer; color: var(--ink); }
+.select-menu li.active { background: var(--brand-soft); }
+.select-menu li[aria-selected="true"] { color: var(--brand-dark); font-weight: 700; }
+.select-menu li .t { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: inherit; }
+.select-menu li .s { display: block; color: var(--muted); font-size: 12px; font-weight: 500; }
+.select-menu li.none { color: var(--muted); cursor: default; justify-content: center; padding: 18px 10px; }
+.modal { overflow: visible; }
+.modal-scroll { max-height: calc(100vh - 40px); overflow: auto; border-radius: 20px; }

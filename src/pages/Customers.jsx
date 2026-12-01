@@ -4,6 +4,7 @@ import { exportCsv } from '../exportCsv.js'
 import { getCustomers, saveCustomer, deleteCustomer, SEGMENTS, STATUSES } from '../db/queries.js'
 import { rupiahShort } from '../format.js'
 import { Modal, Field, Avatar, SEGMENT_PILL, STATUS_PILL } from '../components/ui.jsx'
+import SearchSelect from '../components/SearchSelect.jsx'
 
 const EMPTY = { name: '', segment: 'Kafe', city: '', contact: '', email: '', phone: '', status: 'Aktif' }
 
@@ -82,8 +83,8 @@ export default function Customers({ version, onChange, toast }) {
           footer={<><button type="button" className="btn" onClick={() => setForm(null)}>Batal</button><button form="cust-form" className="btn primary">Simpan</button></>}>
           <form id="cust-form" className="modal-body" onSubmit={submit}>
             <Field label="Nama pelanggan" full><input className="input" required value={form.name} onChange={set('name')} /></Field>
-            <Field label="Segmen"><select className="select" value={form.segment} onChange={set('segment')}>{SEGMENTS.map((s) => <option key={s}>{s}</option>)}</select></Field>
-            <Field label="Status"><select className="select" value={form.status} onChange={set('status')}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></Field>
+            <Field label="Segmen"><SearchSelect ariaLabel="Segmen" value={form.segment} onChange={(v) => setForm({ ...form, segment: v })} options={SEGMENTS.map((s) => ({ value: s, label: s }))} /></Field>
+            <Field label="Status"><SearchSelect ariaLabel="Status" value={form.status} onChange={(v) => setForm({ ...form, status: v })} options={STATUSES.map((s) => ({ value: s, label: s }))} /></Field>
             <Field label="Kota"><input className="input" required value={form.city} onChange={set('city')} /></Field>
             <Field label="Nama kontak"><input className="input" required value={form.contact} onChange={set('contact')} /></Field>
             <Field label="Email"><input className="input" type="email" value={form.email || ''} onChange={set('email')} /></Field>
