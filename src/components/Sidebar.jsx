@@ -26,7 +26,7 @@ export default function Sidebar({ page, onNavigate, onReset }) {
         ))}
       </nav>
       <div className="sidebar-foot">
-        <p>Data tersimpan di database SQLite pada browser Anda.</p>
+        <p>Data tersimpan di database cloud sehingga sama di semua perangkat.</p>
         <button className="btn sm" onClick={onReset}><RotateCcw size={14} /> Reset data contoh</button>
       </div>
     </aside>

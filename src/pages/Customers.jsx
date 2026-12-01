@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Plus, Search, Pencil, Trash2, Download } from 'lucide-react'
 import { exportCsv } from '../exportCsv.js'
-import { getCustomers, saveCustomer, deleteCustomer, SEGMENTS, STATUSES } from '../db/queries.js'
+import { getCustomers, SEGMENTS, STATUSES } from '../db/queries.js'
+import { saveCustomer, deleteCustomer } from '../db/data.js'
 import { rupiahShort } from '../format.js'
 import { Modal, Field, Avatar, SEGMENT_PILL, STATUS_PILL } from '../components/ui.jsx'
 import SearchSelect from '../components/SearchSelect.jsx'
@@ -15,21 +16,30 @@ export default function Customers({ version, onChange, toast }) {
   const [status, setStatus] = useState('')
   const [form, setForm] = useState(null)
   const [removing, setRemoving] = useState(null)
+  const [busy, setBusy] = useState(false)
 
   const filtered = rows.filter((r) =>
     (!segment || r.segment === segment) && (!status || r.status === status) &&
     (`${r.name} ${r.city} ${r.contact}`.toLowerCase().includes(q.toLowerCase())))
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
-    saveCustomer(form)
-    toast(form.id ? 'Pelanggan diperbarui' : 'Pelanggan ditambahkan')
-    setForm(null); onChange()
+    setBusy(true)
+    try {
+      await saveCustomer(form)
+      toast(form.id ? 'Pelanggan diperbarui' : 'Pelanggan ditambahkan')
+      setForm(null); await onChange()
+    } catch (err) { toast('Gagal menyimpan: ' + err.message) }
+    setBusy(false)
   }
-  const confirmDelete = () => {
-    deleteCustomer(removing.id)
-    toast('Pelanggan dihapus'); setRemoving(null); onChange()
+  const confirmDelete = async () => {
+    setBusy(true)
+    try {
+      await deleteCustomer(removing.id)
+      toast('Pelanggan dihapus'); setRemoving(null); await onChange()
+    } catch (err) { toast('Gagal menghapus: ' + err.message) }
+    setBusy(false)
   }
 
   return (
@@ -80,7 +90,7 @@ export default function Customers({ version, onChange, toast }) {
 
       {form && (
         <Modal title={form.id ? 'Ubah pelanggan' : 'Tambah pelanggan'} onClose={() => setForm(null)}
-          footer={<><button type="button" className="btn" onClick={() => setForm(null)}>Batal</button><button form="cust-form" className="btn primary">Simpan</button></>}>
+          footer={<><button type="button" className="btn" onClick={() => setForm(null)}>Batal</button><button form="cust-form" className="btn primary" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button></>}>
           <form id="cust-form" className="modal-body" onSubmit={submit}>
             <Field label="Nama pelanggan" full><input className="input" required value={form.name} onChange={set('name')} /></Field>
             <Field label="Segmen"><SearchSelect ariaLabel="Segmen" value={form.segment} onChange={(v) => setForm({ ...form, segment: v })} options={SEGMENTS.map((s) => ({ value: s, label: s }))} /></Field>
@@ -95,7 +105,7 @@ export default function Customers({ version, onChange, toast }) {
 
       {removing && (
         <Modal title="Hapus pelanggan?" onClose={() => setRemoving(null)}
-          footer={<><button className="btn" onClick={() => setRemoving(null)}>Batal</button><button className="btn primary" style={{ background: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={confirmDelete}>Hapus pelanggan</button></>}>
+          footer={<><button className="btn" onClick={() => setRemoving(null)}>Batal</button><button className="btn primary" style={{ background: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={confirmDelete} disabled={busy}>Hapus pelanggan</button></>}>
           <p className="confirm-text">{removing.name} dan {removing.dealCount} deal miliknya akan dihapus permanen.</p>
         </Modal>
       )}

@@ -1,24 +1,30 @@
 # Kopi Nusantara CRM
 
 Dashboard Business Intelligence berbentuk **CRM** untuk distributor kopi B2B (fiktif).
-Dibuat dengan **React + Vite**, **SQLite (sql.js)**, dan **Recharts**. Tema terang (light mode).
+Dibuat dengan **React + Vite**, **Supabase (PostgreSQL)**, dan **Recharts**. Tema terang (light mode).
 
 ## Fitur
-- **Dashboard**: KPI pendapatan, nilai pipeline, win rate, pelanggan aktif; grafik tren 12 bulan, corong penjualan, pendapatan per produk & segmen, pelanggan terbaik, pencapaian target sales.
-- **Pipeline Penjualan**: papan kanban, seret & lepas kartu antar tahap, tambah/ubah/hapus deal.
-- **Pelanggan**: tabel dengan pencarian, filter segmen & status, tambah/ubah/hapus.
-- **Analisis & Prediksi**: pipeline tertimbang, proyeksi pendapatan 3 bulan (regresi linier), deal yang melewati target closing, dan pelanggan berisiko berhenti (90 hari tanpa order).
-- **Filter periode** (3/6/12 bulan) di dashboard dan **ekspor CSV** untuk pelanggan dan deal.
+- **Dashboard**: KPI pendapatan, nilai pipeline, win rate, pelanggan aktif; grafik tren pendapatan, corong penjualan, pendapatan per produk & segmen, pelanggan terbaik, pencapaian target sales. Filter periode 3/6/12 bulan.
+- **Pipeline Penjualan**: papan kanban, seret & lepas kartu antar tahap, tambah/ubah/hapus deal, ekspor CSV.
+- **Pelanggan**: pencarian, filter segmen & status, tambah/ubah/hapus, ekspor CSV.
+- **Analisis & Prediksi**: pipeline tertimbang, proyeksi pendapatan 3 bulan (regresi linier), deal yang melewati target closing, pelanggan berisiko berhenti (90 hari tanpa order).
 - **Tim Sales**: pencapaian terhadap target tahunan.
+- Dropdown dengan kolom pencarian di semua form.
 
-## Database
-Skema ada di `database/schema.sql` (tabel `sales_reps`, `products`, `customers`, `deals`).
-Saat pertama dibuka, aplikasi membuat database SQLite di browser, mengisinya dengan data contoh
-(`src/db/seed.js`), lalu menyimpannya ke `localStorage`. Semua grafik dihitung dengan query SQL
-(`src/db/queries.js`). Tombol **Reset data contoh** di sidebar mengembalikan data awal.
+## Database (Supabase / PostgreSQL)
+Data disimpan di server, jadi **sama di semua HP dan perangkat**. Skema ada di `database/schema.sql`
+(tabel `sales_reps`, `products`, `customers`, `deals`). Data contoh terisi otomatis saat aplikasi
+pertama kali dibuka dan database masih kosong. Tombol **Reset data contoh** di sidebar mengganti
+seluruh isi database dengan data contoh awal.
 
-Karena database berjalan di browser, tidak perlu server atau environment variable, dan datanya
-bersifat per-pengguna. Untuk data bersama, skema yang sama bisa dipakai di PostgreSQL (Supabase/Neon).
+### Setup Supabase (sekali saja, gratis)
+1. Daftar dan buat project di https://supabase.com
+2. Buka **SQL Editor** → **New query**, tempel seluruh isi `database/schema.sql`, klik **Run**.
+3. Buka **Project Settings → API**, salin **Project URL** dan **anon public key**.
+4. Lokal: salin `.env.example` menjadi `.env` dan isi kedua nilai tersebut.
+
+> Catatan keamanan: untuk keperluan tugas/demo, kebijakan akses mengizinkan siapa pun yang memiliki
+> link aplikasi membaca dan mengubah data. Untuk penggunaan nyata, tambahkan Supabase Auth.
 
 ## Menjalankan lokal
 ```bash
@@ -27,6 +33,9 @@ npm run dev
 ```
 
 ## Deploy ke Vercel
-1. Upload folder ini ke GitHub (atau jalankan `npx vercel` dari folder ini).
-2. Di Vercel: **Add New Project** → pilih repo → Framework otomatis terdeteksi **Vite**.
-3. Klik **Deploy**. Tidak ada pengaturan tambahan (`vercel.json` sudah disertakan).
+1. Upload folder ini ke GitHub.
+2. Di Vercel: **Add New Project** → pilih repo (framework Vite terdeteksi otomatis).
+3. Buka **Environment Variables**, tambahkan:
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+4. Klik **Deploy**. (Jika variabel diisi setelah deploy, lakukan **Redeploy**.)

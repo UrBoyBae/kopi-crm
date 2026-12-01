@@ -54,47 +54,44 @@ const pickStage = () => {
   return 'Menang'
 }
 
-export function seedDatabase(db) {
-  const ins = (sql, rows) => rows.forEach((r) => db.run(sql, r))
-
-  ins('INSERT INTO sales_reps (name, region, annual_target, color) VALUES (?,?,?,?)', REPS)
-  ins('INSERT INTO products (name, category, unit, price) VALUES (?,?,?,?)', PRODUCTS)
+export function generateSeed() {
+  const reps = REPS.map(([name, region, annual_target, color]) => ({ name, region, annual_target, color }))
+  const products = PRODUCTS.map(([name, category, unit, price]) => ({ name, category, unit, price }))
 
   const contacts = ['Andi', 'Dewi', 'Rudi', 'Lina', 'Hendra', 'Putri', 'Fajar', 'Nina', 'Bayu', 'Citra']
-  CUSTOMERS.forEach(([name, segment, city], i) => {
+  const customers = CUSTOMERS.map(([name, segment, city], i) => {
     const contact = `${pick(contacts)} ${pick(['Saputra', 'Lestari', 'Wijaya', 'Permana', 'Anggraini'])}`
     const slug = name.toLowerCase().replace(/[^a-z]+/g, '')
     const status = i % 9 === 8 ? 'Nonaktif' : i % 7 === 6 ? 'Prospek' : 'Aktif'
-    db.run(
-      'INSERT INTO customers (name, segment, city, contact, email, phone, status, created_at) VALUES (?,?,?,?,?,?,?,?)',
-      [name, segment, city, contact, `${slug}@contoh.id`, `0812-${int(1000, 9999)}-${int(1000, 9999)}`, status, iso(daysAgo(int(60, 480)))],
-    )
+    return { name, segment, city, contact, email: `${slug}@contoh.id`, phone: `0812-${int(1000, 9999)}-${int(1000, 9999)}`, status, created_at: iso(daysAgo(int(60, 480))) }
   })
 
   const cityToRep = { Bandung: 1, Jakarta: 2, Yogyakarta: 3, Semarang: 3, Surabaya: 4, Malang: 4, Bali: 5 }
+  const deals = []
   for (let i = 0; i < 110; i++) {
     const cid = int(1, CUSTOMERS.length)
     const city = CUSTOMERS[cid - 1][2]
-    const repId = rnd() < 0.85 ? cityToRep[city] : int(1, REPS.length)
+    const repIdx = rnd() < 0.85 ? cityToRep[city] : int(1, REPS.length)
     const pid = int(1, PRODUCTS.length)
     const [pname, , unit, price] = PRODUCTS[pid - 1]
-    const qty = unit === 'box' ? int(20, 200) : int(40, 700)
-    const value = Math.round((price * qty) / 100_000) * 100_000
+    const quantity = unit === 'box' ? int(20, 200) : int(40, 700)
+    const value = Math.round((price * quantity) / 100_000) * 100_000
     const stage = pickStage()
-    const title = `${pname} untuk ${CUSTOMERS[cid - 1][0]}`
     const closed = stage === 'Menang' || stage === 'Kalah'
-    let created, expected = null, closedAt = null
+    let created_at, expected_close = null, closed_at = null
     if (closed) {
-      const closeDate = daysAgo(int(1, 360))
-      closedAt = iso(closeDate)
-      const c = new Date(closeDate); c.setDate(c.getDate() - int(10, 60)); created = iso(c)
+      const closeDate = daysAgo(rnd() < 0.1 ? int(0, 2) : int(1, 360)) // sebagian baru ditutup agar KPI bulan berjalan terisi
+      closed_at = iso(closeDate)
+      const c = new Date(closeDate); c.setDate(c.getDate() - int(10, 60)); created_at = iso(c)
     } else {
-      created = iso(daysAgo(int(2, 75)))
-      expected = iso(daysAhead(int(-25, 60)))
+      created_at = iso(daysAgo(int(2, 75)))
+      expected_close = iso(daysAhead(int(-25, 60)))
     }
-    db.run(
-      'INSERT INTO deals (title, customer_id, rep_id, product_id, quantity, value, stage, created_at, expected_close, closed_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      [title, cid, repId, pid, qty, value, stage, created, expected, closedAt],
-    )
+    deals.push({
+      title: `${pname} untuk ${CUSTOMERS[cid - 1][0]}`,
+      customerName: CUSTOMERS[cid - 1][0], repName: REPS[repIdx - 1][0], productName: pname,
+      quantity, value, stage, created_at, expected_close, closed_at,
+    })
   }
+  return { reps, products, customers, deals }
 }

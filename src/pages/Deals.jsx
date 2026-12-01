@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Plus, Pencil, Trash2, Search, Download } from 'lucide-react'
 import { exportCsv } from '../exportCsv.js'
-import { getDeals, getCustomers, getReps, getProducts, saveDeal, moveDeal, deleteDeal, STAGES } from '../db/queries.js'
+import { getDeals, getCustomers, getReps, getProducts, STAGES } from '../db/queries.js'
+import { saveDeal, moveDeal, deleteDeal } from '../db/data.js'
 import { rupiahShort, dateId } from '../format.js'
 import { Modal, Field, Avatar, STAGE_COLOR } from '../components/ui.jsx'
 import SearchSelect from '../components/SearchSelect.jsx'
@@ -16,6 +17,7 @@ export default function Deals({ version, onChange, toast }) {
   const [removing, setRemoving] = useState(null)
   const [dragId, setDragId] = useState(null)
   const [overStage, setOverStage] = useState(null)
+  const [busy, setBusy] = useState(false)
 
   const customerOpts = customers.map((c) => ({ value: c.id, label: c.name, hint: `${c.segment} · ${c.city}` }))
   const repOpts = reps.map((r) => ({ value: r.id, label: r.name, hint: r.region }))
@@ -45,20 +47,31 @@ export default function Deals({ version, onChange, toast }) {
     }
     setForm(next)
   }
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
     const c = customers.find((x) => x.id === Number(form.customer_id))
     const p = products.find((x) => x.id === Number(form.product_id))
     const title = form.title.trim() || `${p.name} untuk ${c.name}`
-    saveDeal({ ...form, title, customer_id: Number(form.customer_id), rep_id: Number(form.rep_id), product_id: Number(form.product_id) })
-    toast(form.id ? 'Deal diperbarui' : 'Deal ditambahkan'); setForm(null); onChange()
+    setBusy(true)
+    try {
+      await saveDeal({ ...form, title, customer_id: Number(form.customer_id), rep_id: Number(form.rep_id), product_id: Number(form.product_id) })
+      toast(form.id ? 'Deal diperbarui' : 'Deal ditambahkan'); setForm(null); await onChange()
+    } catch (err) { toast('Gagal menyimpan: ' + err.message) }
+    setBusy(false)
   }
-  const drop = (stage) => {
-    if (dragId) {
-      const d = deals.find((x) => x.id === dragId)
-      if (d && d.stage !== stage) { moveDeal(dragId, stage); toast(`Dipindahkan ke ${stage}`); onChange() }
-    }
+  const drop = async (stage) => {
+    const id = dragId
     setDragId(null); setOverStage(null)
+    const d = deals.find((x) => x.id === id)
+    if (!d || d.stage === stage) return
+    try { await moveDeal(id, stage); toast(`Dipindahkan ke ${stage}`); await onChange() }
+    catch (err) { toast('Gagal memindahkan: ' + err.message) }
+  }
+  const confirmRemove = async () => {
+    setBusy(true)
+    try { await deleteDeal(removing.id); toast('Deal dihapus'); setRemoving(null); await onChange() }
+    catch (err) { toast('Gagal menghapus: ' + err.message) }
+    setBusy(false)
   }
 
   return (
@@ -114,7 +127,7 @@ export default function Deals({ version, onChange, toast }) {
 
       {form && (
         <Modal title={form.id ? 'Ubah deal' : 'Tambah deal'} onClose={() => setForm(null)}
-          footer={<><button type="button" className="btn" onClick={() => setForm(null)}>Batal</button><button form="deal-form" className="btn primary">Simpan</button></>}>
+          footer={<><button type="button" className="btn" onClick={() => setForm(null)}>Batal</button><button form="deal-form" className="btn primary" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button></>}>
           <form id="deal-form" className="modal-body" onSubmit={submit}>
             <Field label="Judul deal (opsional)" full><input className="input" value={form.title} onChange={set('title')} placeholder="Dibuat otomatis jika kosong" /></Field>
             <Field label="Pelanggan"><SearchSelect ariaLabel="Pelanggan" value={form.customer_id} onChange={pick('customer_id')} options={customerOpts} placeholder="Pilih pelanggan" /></Field>
@@ -130,7 +143,7 @@ export default function Deals({ version, onChange, toast }) {
 
       {removing && (
         <Modal title="Hapus deal?" onClose={() => setRemoving(null)}
-          footer={<><button className="btn" onClick={() => setRemoving(null)}>Batal</button><button className="btn primary" style={{ background: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={() => { deleteDeal(removing.id); toast('Deal dihapus'); setRemoving(null); onChange() }}>Hapus deal</button></>}>
+          footer={<><button className="btn" onClick={() => setRemoving(null)}>Batal</button><button className="btn primary" style={{ background: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={confirmRemove} disabled={busy}>Hapus deal</button></>}>
           <p className="confirm-text">{removing.title} akan dihapus permanen.</p>
         </Modal>
       )}

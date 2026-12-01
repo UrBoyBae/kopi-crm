@@ -1,42 +1,51 @@
-import { all, one, run } from './database.js'
+import { store } from './store.js'
 
 export const STAGES = ['Prospek', 'Kualifikasi', 'Penawaran', 'Negosiasi', 'Menang', 'Kalah']
 export const OPEN_STAGES = ['Prospek', 'Kualifikasi', 'Penawaran', 'Negosiasi']
 export const SEGMENTS = ['Kafe', 'Hotel', 'Restoran', 'Retail', 'Kantor']
 export const STATUSES = ['Aktif', 'Prospek', 'Nonaktif']
+export const STAGE_PROB = { Prospek: 0.1, Kualifikasi: 0.25, Penawaran: 0.5, Negosiasi: 0.75 }
 
 const iso = (d) => d.toISOString().slice(0, 10)
 const monthStart = (offset = 0) => {
   const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + offset); return iso(d)
 }
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+const sum = (rows, f = (r) => r.value) => rows.reduce((s, r) => s + Number(f(r) || 0), 0)
+const byName = (a, b) => a.name.localeCompare(b.name, 'id')
+const isOpen = (d) => OPEN_STAGES.includes(d.stage)
+const won = () => store.deals.filter((d) => d.stage === 'Menang')
+const wonSince = (months) => { const from = monthStart(-(months - 1)); return won().filter((d) => d.closed_at >= from) }
+const index = (rows) => Object.fromEntries(rows.map((r) => [r.id, r]))
 
 /* ---------- Dashboard ---------- */
 export function getKpis(months = 12) {
   const thisM = monthStart(0), lastM = monthStart(-1), nextM = monthStart(1)
-  const sumWon = (from, to) =>
-    one(`SELECT COALESCE(SUM(value),0) AS v, COUNT(*) AS n FROM deals WHERE stage='Menang' AND closed_at >= ? AND closed_at < ?`, [from, to])
-  const cur = sumWon(thisM, nextM), prev = sumWon(lastM, thisM)
-  const pipeline = one(`SELECT COALESCE(SUM(value),0) AS v, COUNT(*) AS n FROM deals WHERE stage IN ('Prospek','Kualifikasi','Penawaran','Negosiasi')`)
-  const wl = one(`SELECT SUM(stage='Menang') AS w, SUM(stage='Kalah') AS l FROM deals WHERE closed_at >= ?`, [monthStart(-(months - 1))])
-  const cust = one(`SELECT COUNT(*) AS n FROM customers WHERE status='Aktif'`)
-  const totalCust = one(`SELECT COUNT(*) AS n FROM customers`)
-  const delta = prev.v ? ((cur.v - prev.v) / prev.v) * 100 : 0
-  const winRate = wl.w + wl.l ? (wl.w / (wl.w + wl.l)) * 100 : 0
+  const between = (from, to) => won().filter((d) => d.closed_at >= from && d.closed_at < to)
+  const cur = between(thisM, nextM), prev = between(lastM, thisM)
+  const open = store.deals.filter(isOpen)
+  const from = monthStart(-(months - 1))
+  const closed = store.deals.filter((d) => d.closed_at && d.closed_at >= from)
+  const w = closed.filter((d) => d.stage === 'Menang').length
+  const l = closed.filter((d) => d.stage === 'Kalah').length
+  const prevSum = sum(prev)
   return {
-    revenue: cur.v, revenueDeals: cur.n, revenueDelta: delta,
-    pipeline: pipeline.v, pipelineDeals: pipeline.n,
-    winRate, wonCount: wl.w || 0, lostCount: wl.l || 0,
-    activeCustomers: cust.n, totalCustomers: totalCust.n,
+    revenue: sum(cur), revenueDeals: cur.length,
+    revenueDelta: prevSum ? ((sum(cur) - prevSum) / prevSum) * 100 : 0,
+    pipeline: sum(open), pipelineDeals: open.length,
+    winRate: w + l ? (w / (w + l)) * 100 : 0, wonCount: w, lostCount: l,
+    activeCustomers: store.customers.filter((c) => c.status === 'Aktif').length,
+    totalCustomers: store.customers.length,
   }
 }
 
 export function getMonthlyRevenue() {
-  const start = monthStart(-11)
-  const rows = all(
-    `SELECT substr(closed_at,1,7) AS ym, SUM(value) AS revenue, COUNT(*) AS deals
-     FROM deals WHERE stage='Menang' AND closed_at >= ? GROUP BY ym`, [start])
-  const map = Object.fromEntries(rows.map((r) => [r.ym, r]))
+  const map = {}
+  for (const d of wonSince(12)) {
+    const ym = d.closed_at.slice(0, 7)
+    map[ym] = map[ym] || { revenue: 0, deals: 0 }
+    map[ym].revenue += Number(d.value); map[ym].deals += 1
+  }
   const out = []
   for (let i = -11; i <= 0; i++) {
     const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + i)
@@ -47,92 +56,87 @@ export function getMonthlyRevenue() {
 }
 
 export function getFunnel() {
-  const rows = all(`SELECT stage, COUNT(*) AS n, COALESCE(SUM(value),0) AS value FROM deals GROUP BY stage`)
-  const map = Object.fromEntries(rows.map((r) => [r.stage, r]))
-  return STAGES.map((s) => ({ stage: s, n: map[s]?.n || 0, value: map[s]?.value || 0 }))
+  return STAGES.map((stage) => {
+    const rows = store.deals.filter((d) => d.stage === stage)
+    return { stage, n: rows.length, value: sum(rows) }
+  })
 }
 
 export function getRevenueByProduct(months = 12) {
-  return all(
-    `SELECT p.name, p.category, COALESCE(SUM(d.value),0) AS revenue
-     FROM products p LEFT JOIN deals d ON d.product_id=p.id AND d.stage='Menang' AND d.closed_at >= ?
-     GROUP BY p.id ORDER BY revenue DESC`, [monthStart(-(months - 1))])
+  const deals = wonSince(months)
+  return store.products
+    .map((p) => ({ name: p.name, category: p.category, revenue: sum(deals.filter((d) => d.product_id === p.id)) }))
+    .sort((a, b) => b.revenue - a.revenue)
 }
 
 export function getRevenueBySegment(months = 12) {
-  return all(
-    `SELECT c.segment AS name, COALESCE(SUM(d.value),0) AS revenue
-     FROM deals d JOIN customers c ON c.id=d.customer_id
-     WHERE d.stage='Menang' AND d.closed_at >= ? GROUP BY c.segment ORDER BY revenue DESC`, [monthStart(-(months - 1))])
+  const cust = index(store.customers)
+  const acc = {}
+  for (const d of wonSince(months)) {
+    const seg = cust[d.customer_id]?.segment
+    if (seg) acc[seg] = (acc[seg] || 0) + Number(d.value)
+  }
+  return Object.entries(acc).map(([name, revenue]) => ({ name, revenue })).sort((a, b) => b.revenue - a.revenue)
 }
 
 export function getLeaderboard() {
-  return all(
-    `SELECT r.id, r.name, r.region, r.color, r.annual_target AS target,
-            COALESCE(SUM(CASE WHEN d.stage='Menang' AND d.closed_at >= ? THEN d.value END),0) AS won,
-            SUM(CASE WHEN d.stage='Menang' AND d.closed_at >= ? THEN 1 ELSE 0 END) AS wonCount,
-            COALESCE(SUM(CASE WHEN d.stage IN ('Prospek','Kualifikasi','Penawaran','Negosiasi') THEN d.value END),0) AS open
-     FROM sales_reps r LEFT JOIN deals d ON d.rep_id=r.id
-     GROUP BY r.id ORDER BY won DESC`, [monthStart(-11), monthStart(-11)])
+  const deals12 = wonSince(12)
+  return store.reps.map((r) => {
+    const mine = deals12.filter((d) => d.rep_id === r.id)
+    return {
+      id: r.id, name: r.name, region: r.region, color: r.color, target: Number(r.annual_target),
+      won: sum(mine), wonCount: mine.length,
+      open: sum(store.deals.filter((d) => d.rep_id === r.id && isOpen(d))),
+    }
+  }).sort((a, b) => b.won - a.won)
 }
 
 export function getTopCustomers(limit = 5, months = 12) {
-  return all(
-    `SELECT c.id, c.name, c.segment, c.city, SUM(d.value) AS revenue, COUNT(*) AS deals
-     FROM deals d JOIN customers c ON c.id=d.customer_id
-     WHERE d.stage='Menang' AND d.closed_at >= ? GROUP BY c.id ORDER BY revenue DESC LIMIT ?`, [monthStart(-(months - 1)), limit])
+  const cust = index(store.customers)
+  const acc = {}
+  for (const d of wonSince(months)) {
+    acc[d.customer_id] = acc[d.customer_id] || { revenue: 0, deals: 0 }
+    acc[d.customer_id].revenue += Number(d.value); acc[d.customer_id].deals += 1
+  }
+  return Object.entries(acc)
+    .map(([id, v]) => ({ id: Number(id), name: cust[id]?.name, segment: cust[id]?.segment, city: cust[id]?.city, ...v }))
+    .filter((c) => c.name)
+    .sort((a, b) => b.revenue - a.revenue).slice(0, limit)
 }
 
 export function getRecentWins(limit = 6) {
-  return all(
-    `SELECT d.id, d.title, d.value, d.closed_at, r.name AS rep, r.color
-     FROM deals d JOIN sales_reps r ON r.id=d.rep_id
-     WHERE d.stage='Menang' ORDER BY d.closed_at DESC, d.id DESC LIMIT ?`, [limit])
+  const reps = index(store.reps)
+  return won()
+    .sort((a, b) => (b.closed_at || '').localeCompare(a.closed_at || '') || b.id - a.id)
+    .slice(0, limit)
+    .map((d) => ({ id: d.id, title: d.title, value: Number(d.value), closed_at: d.closed_at, rep: reps[d.rep_id]?.name || '-', color: reps[d.rep_id]?.color }))
 }
 
-/* ---------- Lookups ---------- */
-export const getReps = () => all('SELECT * FROM sales_reps ORDER BY name')
-export const getProducts = () => all('SELECT * FROM products ORDER BY name')
+/* ---------- Data acuan ---------- */
+export const getReps = () => [...store.reps].sort(byName)
+export const getProducts = () => [...store.products].sort(byName)
 
-/* ---------- Customers ---------- */
+/* ---------- Pelanggan ---------- */
 export function getCustomers() {
-  return all(
-    `SELECT c.*, COALESCE(SUM(CASE WHEN d.stage='Menang' THEN d.value END),0) AS revenue,
-            COUNT(d.id) AS dealCount
-     FROM customers c LEFT JOIN deals d ON d.customer_id=c.id
-     GROUP BY c.id ORDER BY c.name`)
+  return [...store.customers].sort(byName).map((c) => {
+    const mine = store.deals.filter((d) => d.customer_id === c.id)
+    return { ...c, revenue: sum(mine.filter((d) => d.stage === 'Menang')), dealCount: mine.length }
+  })
 }
-export function saveCustomer(c) {
-  const f = [c.name, c.segment, c.city, c.contact, c.email, c.phone, c.status]
-  if (c.id) run('UPDATE customers SET name=?, segment=?, city=?, contact=?, email=?, phone=?, status=? WHERE id=?', [...f, c.id])
-  else run('INSERT INTO customers (name, segment, city, contact, email, phone, status, created_at) VALUES (?,?,?,?,?,?,?,?)', [...f, iso(new Date())])
-}
-export const deleteCustomer = (id) => run('DELETE FROM customers WHERE id=?', [id])
 
-/* ---------- Deals ---------- */
+/* ---------- Deal ---------- */
 export function getDeals() {
-  return all(
-    `SELECT d.*, c.name AS customer, r.name AS rep, r.color AS repColor, p.name AS product
-     FROM deals d JOIN customers c ON c.id=d.customer_id
-     JOIN sales_reps r ON r.id=d.rep_id JOIN products p ON p.id=d.product_id
-     ORDER BY d.created_at DESC, d.id DESC`)
+  const cust = index(store.customers), reps = index(store.reps), prods = index(store.products)
+  return [...store.deals]
+    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || '') || b.id - a.id)
+    .map((d) => ({
+      ...d, value: Number(d.value),
+      customer: cust[d.customer_id]?.name || '-', rep: reps[d.rep_id]?.name || '-',
+      repColor: reps[d.rep_id]?.color, product: prods[d.product_id]?.name || '-',
+    }))
 }
-export function saveDeal(d) {
-  const closed = d.stage === 'Menang' || d.stage === 'Kalah'
-  const closedAt = closed ? d.closed_at || iso(new Date()) : null
-  const f = [d.title, d.customer_id, d.rep_id, d.product_id, d.quantity, d.value, d.stage, d.expected_close || null, closedAt]
-  if (d.id) run('UPDATE deals SET title=?, customer_id=?, rep_id=?, product_id=?, quantity=?, value=?, stage=?, expected_close=?, closed_at=? WHERE id=?', [...f, d.id])
-  else run('INSERT INTO deals (title, customer_id, rep_id, product_id, quantity, value, stage, expected_close, closed_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)', [...f, iso(new Date())])
-}
-export function moveDeal(id, stage) {
-  const closed = stage === 'Menang' || stage === 'Kalah'
-  run('UPDATE deals SET stage=?, closed_at=? WHERE id=?', [stage, closed ? iso(new Date()) : null, id])
-}
-export const deleteDeal = (id) => run('DELETE FROM deals WHERE id=?', [id])
 
 /* ---------- Analisis & Prediksi ---------- */
-export const STAGE_PROB = { Prospek: 0.1, Kualifikasi: 0.25, Penawaran: 0.5, Negosiasi: 0.75 }
-
 export function getForecast() {
   const open = getFunnel().filter((f) => OPEN_STAGES.includes(f.stage))
   const weighted = open.map((f) => ({ ...f, prob: STAGE_PROB[f.stage], weighted: f.value * STAGE_PROB[f.stage] }))
@@ -158,24 +162,30 @@ export function getForecast() {
 }
 
 export function getOverdueDeals() {
-  return all(
-    `SELECT d.id, d.title, d.value, d.stage, d.expected_close, c.name AS customer, r.name AS rep, r.color,
-            CAST(julianday(?) - julianday(d.expected_close) AS INTEGER) AS daysLate
-     FROM deals d JOIN customers c ON c.id=d.customer_id JOIN sales_reps r ON r.id=d.rep_id
-     WHERE d.stage IN ('Prospek','Kualifikasi','Penawaran','Negosiasi') AND d.expected_close < ?
-     ORDER BY d.value DESC`, [iso(new Date()), iso(new Date())])
+  const today = iso(new Date())
+  const cust = index(store.customers), reps = index(store.reps)
+  const dayMs = 864e5
+  return store.deals
+    .filter((d) => isOpen(d) && d.expected_close && d.expected_close < today)
+    .map((d) => ({
+      id: d.id, title: d.title, value: Number(d.value), stage: d.stage, expected_close: d.expected_close,
+      customer: cust[d.customer_id]?.name, rep: reps[d.rep_id]?.name || '-', color: reps[d.rep_id]?.color,
+      daysLate: Math.round((new Date(today) - new Date(d.expected_close)) / dayMs),
+    }))
+    .sort((a, b) => b.value - a.value)
 }
 
 export function getChurnRisk() {
   const d = new Date(); d.setDate(d.getDate() - 90)
-  return all(
-    `SELECT c.id, c.name, c.segment, c.city,
-            MAX(CASE WHEN d.stage='Menang' THEN d.closed_at END) AS lastWon,
-            COALESCE(SUM(CASE WHEN d.stage='Menang' THEN d.value END),0) AS lifetime,
-            SUM(CASE WHEN d.stage IN ('Prospek','Kualifikasi','Penawaran','Negosiasi') THEN 1 ELSE 0 END) AS openDeals
-     FROM customers c LEFT JOIN deals d ON d.customer_id=c.id
-     WHERE c.status='Aktif'
-     GROUP BY c.id
-     HAVING lastWon IS NULL OR lastWon < ?
-     ORDER BY lifetime DESC`, [iso(d)])
+  const limit = iso(d)
+  return store.customers
+    .filter((c) => c.status === 'Aktif')
+    .map((c) => {
+      const mine = store.deals.filter((x) => x.customer_id === c.id)
+      const wins = mine.filter((x) => x.stage === 'Menang')
+      const lastWon = wins.reduce((m, x) => (x.closed_at && x.closed_at > m ? x.closed_at : m), '') || null
+      return { id: c.id, name: c.name, segment: c.segment, city: c.city, lastWon, lifetime: sum(wins), openDeals: mine.filter(isOpen).length }
+    })
+    .filter((c) => !c.lastWon || c.lastWon < limit)
+    .sort((a, b) => b.lifetime - a.lifetime)
 }
