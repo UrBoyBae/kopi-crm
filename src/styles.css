@@ -226,3 +226,9 @@ td.num, th.num { text-align: right; }
   .modal-body { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---------- Segmented control ---------- */
+.segmented { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.segmented button { border: 0; background: transparent; padding: 7px 14px; border-radius: 9px; font-weight: 600; color: var(--ink-2); }
+.segmented button:hover { background: var(--bg); }
+.segmented button.active { background: var(--brand); color: #fff; }

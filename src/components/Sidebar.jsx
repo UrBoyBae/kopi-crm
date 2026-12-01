@@ -1,9 +1,10 @@
-import { LayoutDashboard, Users, Handshake, Trophy, Coffee, RotateCcw } from 'lucide-react'
+import { LayoutDashboard, Users, Handshake, Trophy, Coffee, RotateCcw, Sparkles } from 'lucide-react'
 
 const ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'deals', label: 'Pipeline Penjualan', icon: Handshake },
   { id: 'customers', label: 'Pelanggan', icon: Users },
+  { id: 'insights', label: 'Analisis & Prediksi', icon: Sparkles },
   { id: 'team', label: 'Tim Sales', icon: Trophy },
 ]
 

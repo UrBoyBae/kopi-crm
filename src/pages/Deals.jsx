@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Plus, Pencil, Trash2, Search } from 'lucide-react'
+import { Plus, Pencil, Trash2, Search, Download } from 'lucide-react'
+import { exportCsv } from '../exportCsv.js'
 import { getDeals, getCustomers, getReps, getProducts, saveDeal, moveDeal, deleteDeal, STAGES } from '../db/queries.js'
 import { rupiahShort, dateId } from '../format.js'
 import { Modal, Field, Avatar, STAGE_COLOR } from '../components/ui.jsx'
@@ -62,7 +63,11 @@ export default function Deals({ version, onChange, toast }) {
         <select className="select" value={repFilter} onChange={(e) => setRepFilter(e.target.value)} aria-label="Filter sales">
           <option value="">Semua sales</option>{reps.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </select>
-        <button className="btn primary" style={{ marginLeft: 'auto' }} onClick={() => setForm(blank())}><Plus size={17} /> Tambah deal</button>
+        <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => exportCsv('deal.csv', visible, [
+          { key: 'title', label: 'Deal' }, { key: 'customer', label: 'Pelanggan' }, { key: 'rep', label: 'Sales' }, { key: 'product', label: 'Produk' },
+          { key: 'quantity', label: 'Jumlah' }, { key: 'value', label: 'Nilai (Rp)' }, { key: 'stage', label: 'Tahap' },
+          { key: 'created_at', label: 'Dibuat' }, { key: 'expected_close', label: 'Target closing' }, { key: 'closed_at', label: 'Ditutup' }])}><Download size={16} /> Ekspor CSV</button>
+        <button className="btn primary" onClick={() => setForm(blank())}><Plus size={17} /> Tambah deal</button>
       </div>
 
       <div className="board">

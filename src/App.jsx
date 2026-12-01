@@ -5,11 +5,13 @@ import Dashboard from './pages/Dashboard.jsx'
 import Customers from './pages/Customers.jsx'
 import Deals from './pages/Deals.jsx'
 import Team from './pages/Team.jsx'
+import Insights from './pages/Insights.jsx'
 
 const TITLES = {
   dashboard: ['Ringkasan penjualan', 'Pantau pendapatan, pipeline, dan performa tim Anda.'],
   deals: ['Pipeline penjualan', 'Seret kartu deal untuk memindahkan tahapnya.'],
   customers: ['Pelanggan', 'Kelola kafe, hotel, restoran, dan mitra Anda.'],
+  insights: ['Analisis & prediksi', 'Proyeksi pendapatan dan rekomendasi tindakan untuk tim sales.'],
   team: ['Tim sales', 'Pencapaian setiap sales terhadap target tahunan.'],
 }
 
@@ -51,6 +53,7 @@ export default function App() {
         {page === 'dashboard' && <Dashboard {...props} />}
         {page === 'deals' && <Deals {...props} />}
         {page === 'customers' && <Customers {...props} />}
+        {page === 'insights' && <Insights {...props} onNavigate={setPage} />}
         {page === 'team' && <Team {...props} />}
       </main>
       {msg && <div className="toast" role="status">{msg}</div>}

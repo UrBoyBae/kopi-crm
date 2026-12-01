@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Cell, PieChart, Pie } from 'recharts'
 import { Wallet, Filter, Percent, Store } from 'lucide-react'
 import { getKpis, getMonthlyRevenue, getFunnel, getRevenueByProduct, getRevenueBySegment, getLeaderboard, getTopCustomers, getRecentWins } from '../db/queries.js'
@@ -8,10 +8,11 @@ import { KpiCard, Delta, ChartTip, Avatar, STAGE_COLOR } from '../components/ui.
 const SEG_COLORS = ['#0e6b5c', '#f2a93b', '#3b7ddd', '#8a5cc2', '#e5735b']
 
 export default function Dashboard({ version }) {
+  const [months, setMonths] = useState(12)
   const d = useMemo(() => ({
-    kpi: getKpis(), monthly: getMonthlyRevenue(), funnel: getFunnel(), products: getRevenueByProduct(),
-    segments: getRevenueBySegment(), reps: getLeaderboard(), top: getTopCustomers(5), wins: getRecentWins(5),
-  }), [version])
+    kpi: getKpis(months), monthly: getMonthlyRevenue().slice(-months), funnel: getFunnel(), products: getRevenueByProduct(months),
+    segments: getRevenueBySegment(months), reps: getLeaderboard(), top: getTopCustomers(5, months), wins: getRecentWins(5),
+  }), [version, months])
 
   const yearRevenue = d.monthly.reduce((s, m) => s + m.revenue, 0)
   const maxFunnel = Math.max(...d.funnel.map((f) => f.value), 1)
@@ -19,12 +20,17 @@ export default function Dashboard({ version }) {
 
   return (
     <>
+      <div className="segmented" role="group" aria-label="Periode data">
+        {[3, 6, 12].map((m) => (
+          <button key={m} className={months === m ? 'active' : ''} onClick={() => setMonths(m)} aria-pressed={months === m}>{m} bulan</button>
+        ))}
+      </div>
       <div className="grid kpis">
         <KpiCard icon={Wallet} tone="brand" label={`Pendapatan ${monthName}`} value={rupiahShort(d.kpi.revenue)}
           note={<><Delta value={d.kpi.revenueDelta} /> dari bulan lalu</>} />
         <KpiCard icon={Filter} tone="blue" label="Nilai pipeline terbuka" value={rupiahShort(d.kpi.pipeline)}
           note={`${d.kpi.pipelineDeals} deal sedang berjalan`} />
-        <KpiCard icon={Percent} tone="amber" label="Win rate 12 bulan" value={`${d.kpi.winRate.toFixed(0)}%`}
+        <KpiCard icon={Percent} tone="amber" label={`Win rate ${months} bulan`} value={`${d.kpi.winRate.toFixed(0)}%`}
           note={`${d.kpi.wonCount} menang, ${d.kpi.lostCount} kalah`} />
         <KpiCard icon={Store} tone="plum" label="Pelanggan aktif" value={d.kpi.activeCustomers}
           note={`dari ${d.kpi.totalCustomers} pelanggan terdaftar`} />
@@ -34,7 +40,7 @@ export default function Dashboard({ version }) {
         <section className="card">
           <div className="card-head">
             <div>
-              <h2>Pendapatan 12 bulan terakhir</h2>
+              <h2>Pendapatan {months} bulan terakhir</h2>
               <p>Total {rupiahShort(yearRevenue)} dari deal yang berstatus menang</p>
             </div>
           </div>
@@ -77,7 +83,7 @@ export default function Dashboard({ version }) {
 
       <div className="grid row-3">
         <section className="card">
-          <div className="card-head"><div><h2>Pendapatan per produk</h2><p>12 bulan terakhir</p></div></div>
+          <div className="card-head"><div><h2>Pendapatan per produk</h2><p>{months} bulan terakhir</p></div></div>
           <div style={{ height: 250 }}>
             <ResponsiveContainer>
               <BarChart data={d.products} layout="vertical" margin={{ left: 0, right: 8 }}>
@@ -114,7 +120,7 @@ export default function Dashboard({ version }) {
         </section>
 
         <section className="card">
-          <div className="card-head"><div><h2>Pelanggan terbaik</h2><p>Berdasarkan pendapatan 12 bulan</p></div></div>
+          <div className="card-head"><div><h2>Pelanggan terbaik</h2><p>Berdasarkan pendapatan {months} bulan</p></div></div>
           <div className="list">
             {d.top.map((c) => (
               <div className="list-item" key={c.id}>

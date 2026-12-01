@@ -7,6 +7,8 @@ Dibuat dengan **React + Vite**, **SQLite (sql.js)**, dan **Recharts**. Tema tera
 - **Dashboard**: KPI pendapatan, nilai pipeline, win rate, pelanggan aktif; grafik tren 12 bulan, corong penjualan, pendapatan per produk & segmen, pelanggan terbaik, pencapaian target sales.
 - **Pipeline Penjualan**: papan kanban, seret & lepas kartu antar tahap, tambah/ubah/hapus deal.
 - **Pelanggan**: tabel dengan pencarian, filter segmen & status, tambah/ubah/hapus.
+- **Analisis & Prediksi**: pipeline tertimbang, proyeksi pendapatan 3 bulan (regresi linier), deal yang melewati target closing, dan pelanggan berisiko berhenti (90 hari tanpa order).
+- **Filter periode** (3/6/12 bulan) di dashboard dan **ekspor CSV** untuk pelanggan dan deal.
 - **Tim Sales**: pencapaian terhadap target tahunan.
 
 ## Database

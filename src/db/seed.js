@@ -90,7 +90,7 @@ export function seedDatabase(db) {
       const c = new Date(closeDate); c.setDate(c.getDate() - int(10, 60)); created = iso(c)
     } else {
       created = iso(daysAgo(int(2, 75)))
-      expected = iso(daysAhead(int(5, 60)))
+      expected = iso(daysAhead(int(-25, 60)))
     }
     db.run(
       'INSERT INTO deals (title, customer_id, rep_id, product_id, quantity, value, stage, created_at, expected_close, closed_at) VALUES (?,?,?,?,?,?,?,?,?,?)',

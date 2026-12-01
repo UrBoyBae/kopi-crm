@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Plus, Search, Pencil, Trash2 } from 'lucide-react'
+import { Plus, Search, Pencil, Trash2, Download } from 'lucide-react'
+import { exportCsv } from '../exportCsv.js'
 import { getCustomers, saveCustomer, deleteCustomer, SEGMENTS, STATUSES } from '../db/queries.js'
 import { rupiahShort } from '../format.js'
 import { Modal, Field, Avatar, SEGMENT_PILL, STATUS_PILL } from '../components/ui.jsx'
@@ -43,7 +44,10 @@ export default function Customers({ version, onChange, toast }) {
         <select className="select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter status">
           <option value="">Semua status</option>{STATUSES.map((s) => <option key={s}>{s}</option>)}
         </select>
-        <button className="btn primary" style={{ marginLeft: 'auto' }} onClick={() => setForm(EMPTY)}><Plus size={17} /> Tambah pelanggan</button>
+        <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => exportCsv('pelanggan.csv', filtered, [
+          { key: 'name', label: 'Nama' }, { key: 'segment', label: 'Segmen' }, { key: 'city', label: 'Kota' }, { key: 'contact', label: 'Kontak' },
+          { key: 'email', label: 'Email' }, { key: 'phone', label: 'Telepon' }, { key: 'status', label: 'Status' }, { key: 'revenue', label: 'Total pembelian (Rp)' }])}><Download size={16} /> Ekspor CSV</button>
+        <button className="btn primary" onClick={() => setForm(EMPTY)}><Plus size={17} /> Tambah pelanggan</button>
       </div>
 
       <div className="card" style={{ padding: 8 }}>

@@ -3,7 +3,7 @@ import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url'
 import schema from '../../database/schema.sql?raw'
 import { seedDatabase } from './seed.js'
 
-const STORAGE_KEY = 'kopi-nusantara-crm.sqlite.v1'
+const STORAGE_KEY = 'kopi-nusantara-crm.sqlite.v2'
 let db = null
 
 const toBase64 = (u8) => {

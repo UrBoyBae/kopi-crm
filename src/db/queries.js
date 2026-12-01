@@ -12,13 +12,13 @@ const monthStart = (offset = 0) => {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 
 /* ---------- Dashboard ---------- */
-export function getKpis() {
+export function getKpis(months = 12) {
   const thisM = monthStart(0), lastM = monthStart(-1), nextM = monthStart(1)
   const sumWon = (from, to) =>
     one(`SELECT COALESCE(SUM(value),0) AS v, COUNT(*) AS n FROM deals WHERE stage='Menang' AND closed_at >= ? AND closed_at < ?`, [from, to])
   const cur = sumWon(thisM, nextM), prev = sumWon(lastM, thisM)
   const pipeline = one(`SELECT COALESCE(SUM(value),0) AS v, COUNT(*) AS n FROM deals WHERE stage IN ('Prospek','Kualifikasi','Penawaran','Negosiasi')`)
-  const wl = one(`SELECT SUM(stage='Menang') AS w, SUM(stage='Kalah') AS l FROM deals WHERE closed_at >= ?`, [monthStart(-11)])
+  const wl = one(`SELECT SUM(stage='Menang') AS w, SUM(stage='Kalah') AS l FROM deals WHERE closed_at >= ?`, [monthStart(-(months - 1))])
   const cust = one(`SELECT COUNT(*) AS n FROM customers WHERE status='Aktif'`)
   const totalCust = one(`SELECT COUNT(*) AS n FROM customers`)
   const delta = prev.v ? ((cur.v - prev.v) / prev.v) * 100 : 0
@@ -52,18 +52,18 @@ export function getFunnel() {
   return STAGES.map((s) => ({ stage: s, n: map[s]?.n || 0, value: map[s]?.value || 0 }))
 }
 
-export function getRevenueByProduct() {
+export function getRevenueByProduct(months = 12) {
   return all(
     `SELECT p.name, p.category, COALESCE(SUM(d.value),0) AS revenue
      FROM products p LEFT JOIN deals d ON d.product_id=p.id AND d.stage='Menang' AND d.closed_at >= ?
-     GROUP BY p.id ORDER BY revenue DESC`, [monthStart(-11)])
+     GROUP BY p.id ORDER BY revenue DESC`, [monthStart(-(months - 1))])
 }
 
-export function getRevenueBySegment() {
+export function getRevenueBySegment(months = 12) {
   return all(
     `SELECT c.segment AS name, COALESCE(SUM(d.value),0) AS revenue
      FROM deals d JOIN customers c ON c.id=d.customer_id
-     WHERE d.stage='Menang' AND d.closed_at >= ? GROUP BY c.segment ORDER BY revenue DESC`, [monthStart(-11)])
+     WHERE d.stage='Menang' AND d.closed_at >= ? GROUP BY c.segment ORDER BY revenue DESC`, [monthStart(-(months - 1))])
 }
 
 export function getLeaderboard() {
@@ -76,11 +76,11 @@ export function getLeaderboard() {
      GROUP BY r.id ORDER BY won DESC`, [monthStart(-11), monthStart(-11)])
 }
 
-export function getTopCustomers(limit = 5) {
+export function getTopCustomers(limit = 5, months = 12) {
   return all(
     `SELECT c.id, c.name, c.segment, c.city, SUM(d.value) AS revenue, COUNT(*) AS deals
      FROM deals d JOIN customers c ON c.id=d.customer_id
-     WHERE d.stage='Menang' AND d.closed_at >= ? GROUP BY c.id ORDER BY revenue DESC LIMIT ?`, [monthStart(-11), limit])
+     WHERE d.stage='Menang' AND d.closed_at >= ? GROUP BY c.id ORDER BY revenue DESC LIMIT ?`, [monthStart(-(months - 1)), limit])
 }
 
 export function getRecentWins(limit = 6) {
@@ -129,3 +129,53 @@ export function moveDeal(id, stage) {
   run('UPDATE deals SET stage=?, closed_at=? WHERE id=?', [stage, closed ? iso(new Date()) : null, id])
 }
 export const deleteDeal = (id) => run('DELETE FROM deals WHERE id=?', [id])
+
+/* ---------- Analisis & Prediksi ---------- */
+export const STAGE_PROB = { Prospek: 0.1, Kualifikasi: 0.25, Penawaran: 0.5, Negosiasi: 0.75 }
+
+export function getForecast() {
+  const open = getFunnel().filter((f) => OPEN_STAGES.includes(f.stage))
+  const weighted = open.map((f) => ({ ...f, prob: STAGE_PROB[f.stage], weighted: f.value * STAGE_PROB[f.stage] }))
+  const weightedTotal = weighted.reduce((s, f) => s + f.weighted, 0)
+
+  // Regresi linier sederhana pada pendapatan bulanan (bulan berjalan belum penuh, jadi tidak dipakai)
+  const hist = getMonthlyRevenue()
+  const base = hist.slice(0, -1)
+  const n = base.length
+  const xs = base.map((_, i) => i), ys = base.map((m) => m.revenue)
+  const mx = xs.reduce((a, b) => a + b, 0) / n, my = ys.reduce((a, b) => a + b, 0) / n
+  const slope = xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0)
+  const intercept = my - slope * mx
+
+  const chart = hist.map((m, i) => ({ month: m.month, revenue: m.revenue, forecast: i === hist.length - 2 ? m.revenue : null }))
+  const proj = []
+  for (let k = 1; k <= 3; k++) {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + k)
+    const v = Math.max(0, Math.round(intercept + slope * (n - 1 + k + 1)))
+    proj.push({ month: MONTHS[d.getMonth()], revenue: null, forecast: v })
+  }
+  return { weighted, weightedTotal, chart: [...chart, ...proj], next3: proj.reduce((s, p) => s + p.forecast, 0), slope }
+}
+
+export function getOverdueDeals() {
+  return all(
+    `SELECT d.id, d.title, d.value, d.stage, d.expected_close, c.name AS customer, r.name AS rep, r.color,
+            CAST(julianday(?) - julianday(d.expected_close) AS INTEGER) AS daysLate
+     FROM deals d JOIN customers c ON c.id=d.customer_id JOIN sales_reps r ON r.id=d.rep_id
+     WHERE d.stage IN ('Prospek','Kualifikasi','Penawaran','Negosiasi') AND d.expected_close < ?
+     ORDER BY d.value DESC`, [iso(new Date()), iso(new Date())])
+}
+
+export function getChurnRisk() {
+  const d = new Date(); d.setDate(d.getDate() - 90)
+  return all(
+    `SELECT c.id, c.name, c.segment, c.city,
+            MAX(CASE WHEN d.stage='Menang' THEN d.closed_at END) AS lastWon,
+            COALESCE(SUM(CASE WHEN d.stage='Menang' THEN d.value END),0) AS lifetime,
+            SUM(CASE WHEN d.stage IN ('Prospek','Kualifikasi','Penawaran','Negosiasi') THEN 1 ELSE 0 END) AS openDeals
+     FROM customers c LEFT JOIN deals d ON d.customer_id=c.id
+     WHERE c.status='Aktif'
+     GROUP BY c.id
+     HAVING lastWon IS NULL OR lastWon < ?
+     ORDER BY lifetime DESC`, [iso(d)])
+}
