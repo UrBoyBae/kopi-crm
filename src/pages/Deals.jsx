@@ -1,0 +1,127 @@
+import { useMemo, useState } from 'react'
+import { Plus, Pencil, Trash2, Search } from 'lucide-react'
+import { getDeals, getCustomers, getReps, getProducts, saveDeal, moveDeal, deleteDeal, STAGES } from '../db/queries.js'
+import { rupiahShort, dateId } from '../format.js'
+import { Modal, Field, Avatar, STAGE_COLOR } from '../components/ui.jsx'
+
+export default function Deals({ version, onChange, toast }) {
+  const { deals, customers, reps, products } = useMemo(() => ({
+    deals: getDeals(), customers: getCustomers(), reps: getReps(), products: getProducts(),
+  }), [version])
+  const [q, setQ] = useState('')
+  const [repFilter, setRepFilter] = useState('')
+  const [form, setForm] = useState(null)
+  const [removing, setRemoving] = useState(null)
+  const [dragId, setDragId] = useState(null)
+  const [overStage, setOverStage] = useState(null)
+
+  const visible = deals.filter((d) =>
+    (!repFilter || String(d.rep_id) === repFilter) && `${d.title} ${d.customer}`.toLowerCase().includes(q.toLowerCase()))
+
+  // Kolom selesai hanya menampilkan deal 30 hari terakhir agar papan tetap ringkas
+  const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 30)
+  const cutoffIso = cutoff.toISOString().slice(0, 10)
+  const forStage = (s) => visible.filter((d) => d.stage === s && (s !== 'Menang' && s !== 'Kalah' || d.closed_at >= cutoffIso))
+
+  const blank = () => ({
+    title: '', customer_id: customers[0]?.id, rep_id: reps[0]?.id, product_id: products[0]?.id,
+    quantity: 100, value: products[0] ? products[0].price * 100 : 0, stage: 'Prospek', expected_close: '',
+  })
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
+  const setNum = (k) => (e) => {
+    const next = { ...form, [k]: Number(e.target.value) }
+    if (k === 'quantity' || k === 'product_id') {
+      const p = products.find((x) => x.id === Number(next.product_id))
+      if (p) next.value = p.price * next.quantity
+    }
+    setForm(next)
+  }
+  const submit = (e) => {
+    e.preventDefault()
+    const c = customers.find((x) => x.id === Number(form.customer_id))
+    const p = products.find((x) => x.id === Number(form.product_id))
+    const title = form.title.trim() || `${p.name} untuk ${c.name}`
+    saveDeal({ ...form, title, customer_id: Number(form.customer_id), rep_id: Number(form.rep_id), product_id: Number(form.product_id) })
+    toast(form.id ? 'Deal diperbarui' : 'Deal ditambahkan'); setForm(null); onChange()
+  }
+  const drop = (stage) => {
+    if (dragId) {
+      const d = deals.find((x) => x.id === dragId)
+      if (d && d.stage !== stage) { moveDeal(dragId, stage); toast(`Dipindahkan ke ${stage}`); onChange() }
+    }
+    setDragId(null); setOverStage(null)
+  }
+
+  return (
+    <>
+      <div className="toolbar">
+        <div className="search">
+          <Search size={17} />
+          <input className="input" placeholder="Cari deal atau pelanggan" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Cari deal" />
+        </div>
+        <select className="select" value={repFilter} onChange={(e) => setRepFilter(e.target.value)} aria-label="Filter sales">
+          <option value="">Semua sales</option>{reps.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+        </select>
+        <button className="btn primary" style={{ marginLeft: 'auto' }} onClick={() => setForm(blank())}><Plus size={17} /> Tambah deal</button>
+      </div>
+
+      <div className="board">
+        {STAGES.map((stage) => {
+          const items = forStage(stage)
+          const total = items.reduce((s, d) => s + d.value, 0)
+          return (
+            <div key={stage} className={`col ${overStage === stage ? 'over' : ''}`}
+              onDragOver={(e) => { e.preventDefault(); setOverStage(stage) }}
+              onDragLeave={() => setOverStage((s) => (s === stage ? null : s))}
+              onDrop={() => drop(stage)}>
+              <div className="col-head">
+                <h3><span className="dot" style={{ background: STAGE_COLOR[stage] }} />{stage}</h3>
+                <small>{items.length} · {rupiahShort(total)}</small>
+              </div>
+              {items.map((d) => (
+                <article key={d.id} className={`deal ${dragId === d.id ? 'dragging' : ''}`} draggable
+                  onDragStart={() => setDragId(d.id)} onDragEnd={() => { setDragId(null); setOverStage(null) }}>
+                  <div className="deal-title">{d.title}</div>
+                  <div className="deal-cust">{d.customer}{d.expected_close ? ` · target ${dateId(d.expected_close)}` : d.closed_at ? ` · ditutup ${dateId(d.closed_at)}` : ''}</div>
+                  <div className="deal-foot">
+                    <span className="amount">{rupiahShort(d.value)}</span>
+                    <span className="deal-actions">
+                      <button className="icon-btn" aria-label="Ubah deal" onClick={() => setForm({ ...d, expected_close: d.expected_close || '' })}><Pencil size={14} /></button>
+                      <button className="icon-btn danger" aria-label="Hapus deal" onClick={() => setRemoving(d)}><Trash2 size={14} /></button>
+                    </span>
+                    <span title={d.rep}><Avatar name={d.rep} color={d.repColor} /></span>
+                  </div>
+                </article>
+              ))}
+              {!items.length && <p style={{ color: 'var(--muted)', textAlign: 'center', padding: '18px 0', fontSize: 13 }}>Seret deal ke sini</p>}
+            </div>
+          )
+        })}
+      </div>
+      <p style={{ color: 'var(--muted)', fontSize: 12.5, marginTop: 6 }}>Kolom Menang dan Kalah menampilkan deal 30 hari terakhir.</p>
+
+      {form && (
+        <Modal title={form.id ? 'Ubah deal' : 'Tambah deal'} onClose={() => setForm(null)}
+          footer={<><button type="button" className="btn" onClick={() => setForm(null)}>Batal</button><button form="deal-form" className="btn primary">Simpan</button></>}>
+          <form id="deal-form" className="modal-body" onSubmit={submit}>
+            <Field label="Judul deal (opsional)" full><input className="input" value={form.title} onChange={set('title')} placeholder="Dibuat otomatis jika kosong" /></Field>
+            <Field label="Pelanggan"><select className="select" value={form.customer_id} onChange={set('customer_id')}>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+            <Field label="Sales"><select className="select" value={form.rep_id} onChange={set('rep_id')}>{reps.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
+            <Field label="Produk"><select className="select" value={form.product_id} onChange={setNum('product_id')}>{products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+            <Field label="Jumlah"><input className="input" type="number" min="1" required value={form.quantity} onChange={setNum('quantity')} /></Field>
+            <Field label="Nilai deal (Rp)"><input className="input" type="number" min="0" required value={form.value} onChange={setNum('value')} /></Field>
+            <Field label="Tahap"><select className="select" value={form.stage} onChange={set('stage')}>{STAGES.map((s) => <option key={s}>{s}</option>)}</select></Field>
+            <Field label="Target closing" full><input className="input" type="date" value={form.expected_close} onChange={set('expected_close')} /></Field>
+          </form>
+        </Modal>
+      )}
+
+      {removing && (
+        <Modal title="Hapus deal?" onClose={() => setRemoving(null)}
+          footer={<><button className="btn" onClick={() => setRemoving(null)}>Batal</button><button className="btn primary" style={{ background: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={() => { deleteDeal(removing.id); toast('Deal dihapus'); setRemoving(null); onChange() }}>Hapus deal</button></>}>
+          <p className="confirm-text">{removing.title} akan dihapus permanen.</p>
+        </Modal>
+      )}
+    </>
+  )
+}
