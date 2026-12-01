@@ -37,16 +37,26 @@ async function seedData() {
 }
 
 /** Dipanggil saat aplikasi dibuka: memuat data, dan mengisi data contoh jika database masih kosong. */
-export async function initData() {
-  await loadData()
-  const empty = !store.reps.length && !store.customers.length && !store.deals.length && !store.products.length
-  if (empty) { await seedData(); await loadData() }
-}
-
-export async function resetData() {
+async function clearAll() {
   for (const t of ['deals', 'customers', 'products', 'sales_reps']) {
     ok(await supabase.from(t).delete().gte('id', 0))
   }
+}
+
+export async function initData() {
+  await loadData()
+  const empty = !store.reps.length && !store.customers.length && !store.deals.length && !store.products.length
+  if (empty) {
+    try { await seedData() } catch (e) {
+      await clearAll().catch(() => {}) // jangan tinggalkan data setengah terisi
+      throw e
+    }
+    await loadData()
+  }
+}
+
+export async function resetData() {
+  await clearAll()
   await seedData()
   await loadData()
 }

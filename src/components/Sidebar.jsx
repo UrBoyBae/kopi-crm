@@ -8,6 +8,8 @@ const ITEMS = [
   { id: 'team', label: 'Tim Sales', icon: Trophy },
 ]
 
+import { dbHost } from '../db/supabase.js'
+
 export default function Sidebar({ page, onNavigate, onReset }) {
   return (
     <aside className="sidebar">
@@ -26,7 +28,7 @@ export default function Sidebar({ page, onNavigate, onReset }) {
         ))}
       </nav>
       <div className="sidebar-foot">
-        <p>Data tersimpan di database cloud sehingga sama di semua perangkat.</p>
+        <p>Data tersimpan di database cloud sehingga sama di semua perangkat.{dbHost && <><br /><b style={{ wordBreak: 'break-all' }}>Terhubung: {dbHost}</b></>}</p>
         <button className="btn sm" onClick={onReset}><RotateCcw size={14} /> Reset data contoh</button>
       </div>
     </aside>

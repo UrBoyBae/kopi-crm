@@ -11,7 +11,14 @@ export default function Setup({ error }) {
         {error ? (
           <>
             <p>Pesan dari server: <code>{error}</code></p>
-            <p>Pastikan <b>database/schema.sql</b> sudah dijalankan di Supabase (SQL Editor), lalu muat ulang halaman ini.</p>
+            <p>Cek berurutan:</p>
+            <ol>
+              <li>Jika pesan berisi <code>Failed to fetch</code>: <code>VITE_SUPABASE_URL</code> salah. Gunakan <b>Project URL</b> (https://xxxx.supabase.co), tanpa tanda kutip dan tanpa tambahan <code>/rest/v1</code>.</li>
+              <li>Jika berisi <code>Could not find the table</code> atau <code>relation ... does not exist</code>: jalankan <b>database/schema.sql</b> di SQL Editor Supabase.</li>
+              <li>Jika berisi <code>row-level security</code> atau <code>permission denied</code>: bagian kebijakan di akhir schema.sql belum ikut dijalankan. Jalankan ulang seluruh file.</li>
+              <li>Jika berisi <code>Invalid API key</code>: salin ulang <b>anon public key</b> (atau publishable key) dari Project Settings → API.</li>
+            </ol>
+            <p>Setelah memperbaiki, muat ulang halaman ini. Jika baru mengubah Environment Variables di Vercel, lakukan <b>Redeploy</b>.</p>
           </>
         ) : (
           <>
